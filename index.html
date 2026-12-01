@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scanner QR E-Absensi</title>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Arial,sans-serif}
+body{min-height:100vh;background:linear-gradient(135deg,#0f172a,#1e3a8a,#0f766e);padding:18px;color:#1e293b}
+.container{max-width:850px;margin:30px auto}
+.card{background:#fff;border-radius:22px;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.header{text-align:center;margin-bottom:25px}
+.logo{font-size:55px;margin-bottom:10px}
+.header h1{color:#0f172a;font-size:27px}
+.header p{color:#64748b;margin-top:8px}
+.badge{display:inline-block;background:#dcfce7;color:#166534;padding:8px 14px;border-radius:20px;font-size:12px;font-weight:bold;margin-top:12px}
+.form-group{margin-bottom:18px}
+label{display:block;font-weight:bold;margin-bottom:8px;color:#334155}
+input,select{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:12px;font-size:15px;outline:none}
+.upload-box{border:2px dashed #93c5fd;background:#eff6ff;border-radius:18px;padding:25px;text-align:center;cursor:pointer}
+.upload-icon{font-size:50px;margin-bottom:10px}
+.upload-box p{color:#475569;margin-top:8px}
+#preview{max-width:100%;max-height:350px;display:none;margin:20px auto;border-radius:15px;border:2px solid #e2e8f0}
+.btn{width:100%;padding:14px;border:none;border-radius:12px;cursor:pointer;font-size:15px;font-weight:bold;margin-top:10px}
+.btn-scan{background:#2563eb;color:white}
+.btn-send{background:#16a34a;color:white}
+.btn-reset{background:#e2e8f0;color:#334155}
+.btn:disabled{opacity:.6;cursor:not-allowed}
+.result{margin-top:20px;padding:18px;border-radius:15px;display:none}
+.result.success{background:#dcfce7;color:#166534}
+.result.error{background:#fee2e2;color:#991b1b}
+.result.pending{background:#fef3c7;color:#92400e}
+.footer{text-align:center;color:#cbd5e1;margin-top:20px;font-size:12px}
+canvas{display:none}
+@media(max-width:600px){body{padding:12px}.container{margin:10px auto}.card{padding:20px}.header h1{font-size:23px}}
+</style>
+</head>
+<body>
+
+<div class="container">
+<div class="card">
+
+<div class="header">
+<div class="logo">📷</div>
+<h1>QR SCANNER E-ABSENSI</h1>
+<p>Scan QR siswa melalui gambar</p>
+<div class="badge">GITHUB SCANNER • E-ABSENSI</div>
+</div>
+
+<div class="form-group">
+<label>Upload Gambar QR Siswa</label>
+<div class="upload-box" onclick="document.getElementById('fileQR').click()">
+<div class="upload-icon">📁</div>
+<strong>Klik untuk memilih gambar</strong>
+<p>Upload gambar yang berisi QR siswa</p>
+</div>
+<input type="file" id="fileQR" accept="image/*" hidden onchange="pilihGambar(event)">
+</div>
+
+<img id="preview" alt="Preview QR">
+
+<button class="btn btn-scan" onclick="scanGambar()">🔍 BACA QR GAMBAR</button>
+
+<div class="form-group" style="margin-top:20px">
+<label>Kode QR Siswa</label>
+<input id="kodeQR" placeholder="Kode QR akan muncul di sini">
+</div>
+
+<div class="form-group">
+<label>Jam Pelajaran</label>
+<select id="jamPelajaran">
+<option value="">-- Pilih Jam Pelajaran --</option>
+<option value="1">Jam 1</option>
+<option value="2">Jam 2</option>
+<option value="3">Jam 3</option>
+<option value="4">Jam 4</option>
+<option value="5">Jam 5</option>
+<option value="6">Jam 6</option>
+<option value="7">Jam 7</option>
+<option value="8">Jam 8</option>
+</select>
+</div>
+
+<div class="form-group">
+<label>Status Kehadiran</label>
+<select id="statusKehadiran">
+<option value="HADIR">HADIR</option>
+<option value="IZIN">IZIN</option>
+<option value="SAKIT">SAKIT</option>
+<option value="ALFA">ALFA</option>
+</select>
+</div>
+
+<div class="form-group">
+<label>Nama Guru</label>
+<input id="namaGuru" placeholder="Nama guru atau petugas">
+</div>
+
+<div class="form-group">
+<label>Mata Pelajaran</label>
+<input id="mataPelajaran" placeholder="Nama mata pelajaran">
+</div>
+
+<button class="btn btn-send" onclick="kirimAbsensi()">📤 KIRIM ABSENSI</button>
+<button class="btn btn-reset" onclick="resetScanner()">🔄 RESET</button>
+
+<div id="hasil" class="result"></div>
+<canvas id="canvas"></canvas>
+
+</div>
+<div class="footer">E-ABSENSI QR SISWA • GITHUB SCANNER</div>
+</div>
+
+<script>
+
+// GANTI URL INI DENGAN URL DEPLOY APPS SCRIPT
+const URL_APPS_SCRIPT = "GANTI_URL_WEB_APP_DI_SINI";
+
+// TOKEN HARUS SAMA DENGAN CODE.GS
+const TOKEN_SCANNER = "SCAN-ABSENSI-2026-RAHASIA-12345";
+
+let gambarTerpilih = null;
+
+function pilihGambar(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    tampilkanHasil("File harus berupa gambar.", "error");
+    return;
+  }
+
+  gambarTerpilih = file;
+  const preview = document.getElementById("preview");
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = "block";
+  tampilkanHasil("Gambar berhasil dipilih.", "success");
+}
+
+function scanGambar() {
+  if (!gambarTerpilih) {
+    tampilkanHasil("Pilih gambar QR terlebih dahulu.", "error");
+    return;
+  }
+
+  if (typeof jsQR !== "function") {
+    tampilkanHasil("Library QR tidak tersedia.", "error");
+    return;
+  }
+
+  const img = document.getElementById("preview");
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+
+  if (!img.complete || !img.naturalWidth) {
+    tampilkanHasil("Gambar belum siap.", "error");
+    return;
+  }
+
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+  const result = jsQR(
+    imageData.data,
+    imageData.width,
+    imageData.height,
+    { inversionAttempts: "attemptBoth" }
+  );
+
+  if (result) {
+    document.getElementById("kodeQR").value = result.data.trim();
+    tampilkanHasil("QR berhasil dibaca: " + result.data, "success");
+  } else {
+    tampilkanHasil("QR tidak ditemukan. Coba gambar yang lebih jelas.", "error");
+  }
+}
+
+async function kirimAbsensi() {
+  const kode = document.getElementById("kodeQR").value.trim();
+  const jam = document.getElementById("jamPelajaran").value;
+  const status = document.getElementById("statusKehadiran").value;
+  const guru = document.getElementById("namaGuru").value.trim();
+  const mapel = document.getElementById("mataPelajaran").value.trim();
+
+  if (!kode || !jam || !guru || !mapel) {
+    tampilkanHasil("Lengkapi kode QR, jam, nama guru dan mapel.", "error");
+    return;
+  }
+
+  if (
+    URL_APPS_SCRIPT.includes("GANTI_URL") ||
+    !URL_APPS_SCRIPT.startsWith("https://")
+  ) {
+    tampilkanHasil("URL Apps Script belum diatur.", "error");
+    return;
+  }
+
+  const data = {
+    token: TOKEN_SCANNER,
+    kode: kode,
+    jamPelajaran: jam,
+    statusKehadiran: status,
+    namaGuru: guru,
+    mataPelajaran: mapel
+  };
+
+  const btn = document.querySelector(".btn-send");
+  btn.disabled = true;
+  btn.textContent = "⏳ MENGIRIM...";
+
+  tampilkanHasil("Mengirim data absensi...", "pending");
+
+  try {
+    await fetch(URL_APPS_SCRIPT, {
+      method: "POST",
+      mode: "no-cors",
+      body: JSON.stringify(data)
+    });
+
+    tampilkanHasil(
+      "Permintaan pengiriman telah dilakukan. " +
+      "Respons tidak dapat dibaca oleh browser dalam mode ini. " +
+      "Periksa Google Sheets untuk memastikan data benar-benar tersimpan.",
+      "pending"
+    );
+
+  } catch (err) {
+    tampilkanHasil("Gagal mengirim: " + err.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "📤 KIRIM ABSENSI";
+  }
+}
+
+function tampilkanHasil(pesan, jenis) {
+  const box = document.getElementById("hasil");
+  box.className = "result " + jenis;
+  box.style.display = "block";
+  box.textContent = pesan;
+}
+
+function resetScanner() {
+  gambarTerpilih = null;
+  document.getElementById("fileQR").value = "";
+  document.getElementById("preview").src = "";
+  document.getElementById("preview").style.display = "none";
+  document.getElementById("kodeQR").value = "";
+  document.getElementById("jamPelajaran").value = "";
+  document.getElementById("statusKehadiran").value = "HADIR";
+  document.getElementById("namaGuru").value = "";
+  document.getElementById("mataPelajaran").value = "";
+  document.getElementById("hasil").style.display = "none";
+}
+
+</script>
+</body>
+</html>
